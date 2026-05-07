@@ -10,14 +10,12 @@ use std::{
 };
 use tui::{
     backend::{Backend, CrosstermBackend},
-    layout::{Alignment, Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
     symbols,
     text::Span,
     widgets::{Axis, Block, Borders, Chart, Dataset, GraphType},
     Frame, Terminal,
 };
-use serde::Deserialize;
 use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 
 const DATA2: [(f64, f64); 7] = [
@@ -29,6 +27,12 @@ const DATA2: [(f64, f64); 7] = [
     (50.0, 2.5),
     (60.0, 3.0),
 ];
+
+fn build_candles_url(pair: &str, start: &str, end: &str, granularity: u32) -> String {
+    format!(
+        "https://api.pro.coinbase.com/products/{pair}/candles?start={start}&end={end}&granularity={granularity}"
+    )
+}
 
 #[derive(Clone)]
 pub struct SinSignal {
@@ -103,12 +107,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // add the user-agent header required by github
     headers.insert(USER_AGENT, HeaderValue::from_static("reqwest"));
 
-    let request_url = format!(
-        "https://api.pro.coinbase.com/products/{pair}/candles?start={start}&end={end}&granularity={granularity}",
-        pair = "ETH-USD",
-        start = "2022-01-22:00:00",
-        end = "2022-01-23:00:00",
-        granularity = "21600"
+    let request_url = build_candles_url(
+        "ETH-USD",
+        "2022-01-22T00:00:00Z",
+        "2022-01-23T00:00:00Z",
+        21600,
     );
     println!("{}", request_url);
     let candles = reqwest::Client::new()
@@ -149,6 +152,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::build_candles_url;
+
+    #[test]
+    fn builds_coinbase_candle_url_with_rfc3339_timestamps() {
+        let url = build_candles_url(
+            "ETH-USD",
+            "2022-01-22T00:00:00Z",
+            "2022-01-23T00:00:00Z",
+            21600,
+        );
+
+        assert_eq!(
+            url,
+            "https://api.pro.coinbase.com/products/ETH-USD/candles?start=2022-01-22T00:00:00Z&end=2022-01-23T00:00:00Z&granularity=21600"
+        );
+    }
+}
+
 fn run_app<B: Backend>(
     terminal: &mut Terminal<B>,
     mut app: App,
@@ -175,7 +198,7 @@ fn run_app<B: Backend>(
     }
 }
 
-fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
+fn ui<B: Backend>(f: &mut Frame<B>, _app: &App) {
     let size = f.size();
 
     let datasets = vec![Dataset::default()
